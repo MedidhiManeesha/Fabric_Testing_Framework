@@ -3,7 +3,7 @@
 .env
 .env.*
 !.env.example
-
+.auth_record.json
 # Environment-specific configuration
 config/*.yaml
 config/*.yml
