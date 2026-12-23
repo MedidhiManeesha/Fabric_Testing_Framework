@@ -1,0 +1,36 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Environment-specific configuration
+config/*.yaml
+config/*.yml
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Pytest cache and results
+.pytest_cache/
+.coverage
+htmlcov/
+.pytest_results/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# IDE settings
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
