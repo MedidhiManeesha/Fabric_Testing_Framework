@@ -26,45 +26,68 @@ ADLS_CONTAINER = os.getenv("ADLS_CONTAINER", "landing")
 TARGET_FOLDER = os.environ["TARGET_FOLDER"]
 PARAM_PAYLOAD = json.loads(os.environ["PARAM_PAYLOAD"])
 
+# Two sign-ins: one account runs Fabric pipelines, the other reads ADLS and SQL
+FABRIC_USERNAME = os.environ["FABRIC_USERNAME"]
+FABRIC_TENANT_ID = os.getenv("FABRIC_TENANT_ID")
+DATA_USERNAME = os.environ["DATA_USERNAME"]
+DATA_TENANT_ID = os.getenv("DATA_TENANT_ID")
+
 # Clean hostnames
 FABRIC_HOST = "api.fabric" + ".microsoft.com"
 SQL_HOST = "database" + ".windows.net"
 ADLS_URL = f"https://{ADLS_ACCOUNT_NAME}.dfs.core.windows.net"
 
-AUTH_RECORD_PATH = Path(".auth_record.json")
+FABRIC_SCOPE = f"https://{FABRIC_HOST}/.default"
+SQL_SCOPE = f"https://{SQL_HOST}/.default"
+STORAGE_SCOPE = "https://storage.azure.com/.default"
 
 
-def get_cached_credential() -> DeviceCodeCredential:
-    """Reuses cached Windows Credential Manager tokens so you only sign in once."""
-    cache_options = TokenCachePersistenceOptions(name="fabric_sit_framework_cache")
+def get_cached_credential(label: str, username: str, tenant_id: str | None, scope: str) -> DeviceCodeCredential:
+    """Signs in one account, reusing its own cached session so you only sign in once per account."""
+    record_path = Path(f".auth_record.{label}.json")
     auth_record = None
 
-    if AUTH_RECORD_PATH.exists():
-        auth_record = AuthenticationRecord.deserialize(AUTH_RECORD_PATH.read_text())
+    if record_path.exists():
+        auth_record = AuthenticationRecord.deserialize(record_path.read_text())
+        if auth_record.username.lower() != username.lower():
+            auth_record = None  # Saved session belongs to another account, so sign in again
 
-    cred = DeviceCodeCredential(
-        cache_persistence_options=cache_options,
+    def show_prompt(verification_uri, user_code, _expires_on):
+        print(
+            f"\n[{label}] Sign in as {username}: open {verification_uri} and enter code {user_code}"
+            "\n  Use a private browser window so the other account is not picked up.",
+            flush=True,
+        )
+
+    options = {"tenant_id": tenant_id} if tenant_id else {}
+    credential = DeviceCodeCredential(
+        cache_persistence_options=TokenCachePersistenceOptions(name=f"fabric_sit_framework_cache_{label}"),
         authentication_record=auth_record,
+        prompt_callback=show_prompt,
+        **options,
     )
 
     if auth_record is None:
         # Triggers device login once and saves the session record for future runs
-        record = cred.authenticate(scopes=[f"https://{FABRIC_HOST}/.default"])
-        AUTH_RECORD_PATH.write_text(record.serialize())
+        record = credential.authenticate(scopes=[scope])
+        if record.username.lower() != username.lower():
+            raise RuntimeError(f"[{label}] Expected sign-in as {username}, but got {record.username}")
+        record_path.write_text(record.serialize())
 
-    return cred
+    return credential
 
 
-cred = get_cached_credential()
+fabric_cred = get_cached_credential("fabric", FABRIC_USERNAME, FABRIC_TENANT_ID, FABRIC_SCOPE)
+data_cred = get_cached_credential("data", DATA_USERNAME, DATA_TENANT_ID, STORAGE_SCOPE)
 
 
 def get_adls_client() -> DataLakeServiceClient:
-    return DataLakeServiceClient(account_url=ADLS_URL, credential=cred)
+    return DataLakeServiceClient(account_url=ADLS_URL, credential=data_cred)
 
 
 def get_audit_sql_connection():
-    """Connects to Azure SQL / Fabric SQL using the cached Entra ID token (no browser popup or ODBC 18 needed)."""
-    raw_token = cred.get_token(f"https://{SQL_HOST}/.default").token.encode("UTF-16-LE")
+    """Connects to Azure SQL / Fabric SQL using the data account's cached Entra ID token (no browser popup or ODBC 18 needed)."""
+    raw_token = data_cred.get_token(SQL_SCOPE).token.encode("UTF-16-LE")
     token_struct = struct.pack(f"<I{len(raw_token)}s", len(raw_token), raw_token)
     conn_str = (
         f"Server={AUDIT_SQL_SERVER};"
@@ -109,7 +132,7 @@ def test_pipeline_end_to_end():
     inspect_environment_state("BEFORE PIPELINE RUN")
 
     # --- 2. TRIGGER & POLL FABRIC PIPELINE ---
-    fabric_token = cred.get_token(f"https://{FABRIC_HOST}/.default").token
+    fabric_token = fabric_cred.get_token(FABRIC_SCOPE).token
     headers = {"Authorization": f"Bearer {fabric_token}", "Content-Type": "application/json"}
     url = f"https://{FABRIC_HOST}/v1/workspaces/{WORKSPACE_ID}/items/{PIPELINE_ID}/jobs/instances?jobType=Pipeline"
 
