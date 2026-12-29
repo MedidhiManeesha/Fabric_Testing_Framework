@@ -4,6 +4,7 @@
 .env.*
 !.env.example
 .auth_record.json
+.auth_record.*.json
 # Environment-specific configuration
 config/*.yaml
 config/*.yml
@@ -30,6 +31,7 @@ env/
 
 # Logs
 *.log
+repo-cleanup/
 
 # OS files
 .DS_Store

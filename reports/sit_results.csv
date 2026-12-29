@@ -1,0 +1,2 @@
+Test_Case_ID,Description,Load_Type,Process_ID,Fabric_Run_ID,Expected_Status,Actual_Status,Expected_Rows,SQL_Logged_Rows,ADLS_CSV_Rows,Watermark_Before,Watermark_After,Error_Log_Count,Verdict,Details
+TC01_ADLS_COPY_VALID,Verify ADLS Copy lands 3 rows from sample_customers.csv,INIT,1001,14b1b65f-b4a9-4e69-95d4-299bcf0663c7,Completed,Completed,3,0,3,,,0,PASS,None
