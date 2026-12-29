@@ -31,7 +31,10 @@ env/
 
 # Logs
 *.log
+<<<<<<< HEAD
 repo-cleanup/
+=======
+>>>>>>> 6cc9928ea366287ddd25e610a2c2efc9d77c32ed
 
 # OS files
 .DS_Store
